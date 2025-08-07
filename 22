@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>장애물 피하기 게임</title>
+    <link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet">
+    <style>
+        /* 기본 스타일 및 폰트 설정 */
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            background: linear-gradient(to bottom, #87CEEB, #f0f8ff); /* 하늘색에서 흰색으로 그라데이션 */
+            margin: 0;
+            font-family: 'Jua', sans-serif;
+            flex-direction: column;
+            color: #333;
+        }
+
+        /* 게임 컨테이너 스타일 */
+        #game-container {
+            border: 3px solid #333;
+            border-radius: 15px;
+            width: 90%;
+            max-width: 800px;
+            height: 300px;
+            position: relative;
+            overflow: hidden;
+            background-color: rgba(255, 255, 255, 0.7);
+            box-shadow: 0 10px 20px rgba(0,0,0,0.2);
+        }
+
+        /* 땅 스타일 */
+        .ground {
+            width: 200%;
+            height: 20px;
+            background: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect fill="%238B4513" width="40" height="20"/><rect fill="%23A0522D" x="20" width="20" height="20"/></svg>');
+            background-size: 40px 20px;
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            animation: moveGround 5s linear infinite;
+        }
+
+        /* 땅 움직임 애니메이션 */
+        @keyframes moveGround {
+            from { transform: translateX(0); }
+            to { transform: translateX(-50%); }
+        }
+
+        /* 플레이어 캐릭터 스타일 */
+        #player {
+            width: 50px;
+            height: 50px;
+            background-color: #ff6347; /* 토마토 색 */
+            border-radius: 10px;
+            position: absolute;
+            bottom: 20px; /* 땅 위에 위치 */
+            left: 50px;
+            transition: transform 0.1s; /* 부드러운 움직임 효과 */
+        }
+
+        /* 점프 애니메이션 클래스 */
+        .jump {
+            animation: jumpAnimation 0.6s ease-out;
+        }
+
+        @keyframes jumpAnimation {
+            0% { transform: translateY(0); }
+            50% { transform: translateY(-120px); }
+            100% { transform: translateY(0); }
+        }
+
+        /* 장애물 스타일 */
+        .obstacle {
+            width: 30px;
+            height: 60px;
+            background-color: #4682B4; /* 강철 블루 */
+            border-radius: 5px;
+            position: absolute;
+            bottom: 20px;
+            animation: moveObstacle 5s linear; /* 무한 반복 대신 한 번만 실행 */
+        }
+
+        @keyframes moveObstacle {
+            from { left: 100%; }
+            to { left: -30px; }
+        }
+
+        /* 점수판 및 메시지 스타일 */
+        #ui-container {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+
+        #score {
+            font-size: 2.5em;
+            font-weight: bold;
+        }
+
+        #message-box {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 3em;
+            color: #d9534f;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+            display: none; /* 평소에는 숨김 */
+            text-align: center;
+            z-index: 10;
+        }
+
+        #message-box small {
+            font-size: 0.5em;
+            display: block;
+            margin-top: 10px;
+        }
+        
+        #game-container.game-paused * {
+            animation-play-state: paused;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="ui-container">
+        <div id="score">점수: 0</div>
+    </div>
+
+    <div id="game-container">
+        <div class="ground"></div>
+        <div id="player"></div>
+        <div id="message-box"></div>
+    </div>
+
+    <script>
+        // --- DOM 요소 가져오기 ---
+        const player = document.getElementById('player');
+        const gameContainer = document.getElementById('game-container');
+        const scoreDisplay = document.getElementById('score');
+        const messageBox = document.getElementById('message-box');
+
+        // --- 게임 변수 설정 ---
+        let score = 0;
+        let isJumping = false;
+        let isGameOver = true;
+        let obstacleInterval;
+        let gameLoopInterval; // [수정됨] 충돌 감지를 위한 게임 루프 변수
+
+        // --- 게임 시작 함수 ---
+        function startGame() {
+            isGameOver = false;
+            score = 0;
+            scoreDisplay.textContent = '점수: 0';
+            messageBox.style.display = 'none';
+            player.style.bottom = '20px';
+            gameContainer.classList.remove('game-paused');
+
+            document.querySelectorAll('.obstacle').forEach(obs => obs.remove());
+            
+            // 게임 루프 시작
+            obstacleInterval = setInterval(createObstacle, 2000);
+            gameLoopInterval = setInterval(checkCollision, 50); // [수정됨] 게임 시작 시 충돌 감지 시작
+        }
+
+        // --- 점프 함수 ---
+        function jump() {
+            if (isJumping || isGameOver) return;
+            isJumping = true;
+            player.classList.add('jump');
+            setTimeout(() => {
+                player.classList.remove('jump');
+                isJumping = false;
+            }, 600);
+        }
+
+        // --- 장애물 생성 함수 ---
+        function createObstacle() {
+            if (isGameOver) return;
+
+            const obstacle = document.createElement('div');
+            obstacle.classList.add('obstacle');
+            const randomHeight = Math.random() * 30 + 40;
+            obstacle.style.height = `${randomHeight}px`;
+            gameContainer.appendChild(obstacle);
+
+            setTimeout(() => {
+                if (!isGameOver) {
+                    obstacle.remove();
+                    // [수정됨] 장애물을 성공적으로 피했을 때만 점수 획득
+                    score++;
+                    scoreDisplay.textContent = '점수: ' + score;
+                }
+            }, 5000);
+        }
+
+        // --- 충돌 감지 함수 ---
+        function checkCollision() {
+            const playerRect = player.getBoundingClientRect();
+            document.querySelectorAll('.obstacle').forEach(obstacle => {
+                const obstacleRect = obstacle.getBoundingClientRect();
+
+                if (
+                    playerRect.left < obstacleRect.right &&
+                    playerRect.right > obstacleRect.left &&
+                    playerRect.top < obstacleRect.bottom &&
+                    playerRect.bottom > obstacleRect.top
+                ) {
+                    // [수정됨] 충돌 즉시 게임 오버 처리
+                    if (!isGameOver) {
+                       gameOver();
+                    }
+                }
+            });
+        }
+        
+        // --- 게임 오버 함수 ---
+        function gameOver() {
+            isGameOver = true;
+            clearInterval(obstacleInterval);
+            clearInterval(gameLoopInterval); // [수정됨] 게임 오버 시 충돌 감지 중단
+            gameContainer.classList.add('game-paused');
+            messageBox.innerHTML = '게임 오버!<small>다시 시작하려면 클릭하세요</small>';
+            messageBox.style.display = 'block';
+        }
+
+        // --- 이벤트 리스너 설정 ---
+        function handleInput() {
+            if (isGameOver) {
+                startGame();
+            } else {
+                jump();
+            }
+        }
+
+        document.addEventListener('keydown', (e) => {
+            if (e.code === 'Space') {
+                handleInput();
+            }
+        });
+        
+        document.addEventListener('mousedown', handleInput);
+        
+        // --- 초기 메시지 설정 ---
+        function showInitialMessage() {
+            messageBox.innerHTML = '장애물 피하기<small>시작하려면 클릭 또는 스페이스바!</small>';
+            messageBox.style.display = 'block';
+        }
+        
+        showInitialMessage();
+
+    </script>
+
+</body>
+</html>
